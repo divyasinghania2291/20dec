@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Business Performance Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+:root{--navy:#172b4d;--blue:#315b9a;--bg:#f4f6fa;--card:#fff;--text:#202b3c;--muted:#718096;--line:#e7ebf2;--green:#198754;--red:#c0392b;--amber:#b7791f}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--text)}
+header{background:var(--navy);color:#fff;padding:20px 28px;display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:21px;margin:0 0 5px}header p{margin:0;color:#cbd5e1;font-size:13px}
+.controls{display:flex;gap:8px;flex-wrap:wrap}button,.btn{border:0;border-radius:8px;padding:10px 13px;background:var(--blue);color:white;font-weight:600;cursor:pointer;font-size:13px}button.secondary{background:#e9eef6;color:var(--navy)}button.danger{background:#fff0ef;color:var(--red)}button:hover{filter:brightness(.96)}
+main{max-width:1440px;margin:auto;padding:22px}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.toolbar label{font-size:13px;color:var(--muted)}select,input{border:1px solid var(--line);border-radius:8px;padding:9px;background:white;color:var(--text)}
+nav{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:20px}nav button{background:#e7ecf4;color:#34445e}nav button.active{background:var(--navy);color:white}
+.grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px}.kpi,.panel{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;box-shadow:0 2px 8px #172b4d08}
+.kpi .label{font-size:12px;color:var(--muted);margin-bottom:10px}.kpi .value{font-size:25px;font-weight:750;letter-spacing:-.5px}.kpi .sub{font-size:11px;color:var(--muted);margin-top:7px}
+.section-title{font-size:17px;margin:24px 0 12px}.charts{display:grid;grid-template-columns:1.4fr 1fr;gap:14px;margin-top:14px}.panel h3{font-size:14px;margin:0 0 15px}.chart-wrap{height:265px;position:relative}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600;background:#fafbfd}
+.status{display:inline-block;padding:4px 8px;border-radius:20px;font-size:11px;font-weight:700}.good{background:#e7f6ee;color:var(--green)}.warn{background:#fff4dc;color:var(--amber)}.bad{background:#ffeded;color:var(--red)}
+.hidden{display:none!important}.muted{color:var(--muted)}.alert-list{display:grid;gap:9px}.alert{padding:11px;border-radius:9px;background:#fafbfd;font-size:13px;display:flex;gap:9px;align-items:center}
+form.data-form{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}form.data-form label{font-size:12px;color:var(--muted);display:grid;gap:6px}
+.form-actions{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.note{font-size:12px;color:var(--muted);line-height:1.5;margin-top:12px}
+footer{text-align:center;color:var(--muted);font-size:11px;padding:25px}
+@media(max-width:1050px){.grid{grid-template-columns:repeat(3,1fr)}}@media(max-width:700px){main{padding:14px}.grid{grid-template-columns:repeat(2,1fr)}.charts,.two{grid-template-columns:1fr}form.data-form{grid-template-columns:1fr 1fr}header{padding:17px} .kpi .value{font-size:21px}}@media(max-width:430px){.grid{grid-template-columns:1fr 1fr}.kpi{padding:12px}.kpi .value{font-size:18px}form.data-form{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+ <div><h1>Business Performance Dashboard</h1><p>One view of sales, marketing, operations, finance and people</p></div>
+ <div class="controls">
+  <button class="secondary" onclick="downloadCSV()">Export CSV</button>
+  <button class="secondary" onclick="document.getElementById('csvFile').click()">Import CSV</button>
+  <input id="csvFile" type="file" accept=".csv" hidden onchange="importCSV(event)">
+  <button onclick="window.print()">Print / Save PDF</button>
+ </div>
+</header>
+<main>
+ <div class="toolbar">
+  <label>Reporting month <select id="monthFilter" onchange="render()"></select></label>
+  <label>Financial year <select id="yearFilter" onchange="render()"><option value="All">All years</option><option>2026-27</option><option>2025-26</option></select></label>
+  <span class="muted" id="updated" style="font-size:12px;margin-left:auto"></span>
+ </div>
+ <nav id="tabs">
+  <button class="active" data-tab="overview">Overview</button><button data-tab="sales">Sales</button><button data-tab="marketing">Marketing</button><button data-tab="operations">Operations</button><button data-tab="finance">Finance</button><button data-tab="people">Manpower</button><button data-tab="data">Manage Data</button>
+ </nav>
+
+ <section id="overview" class="tab">
+  <div class="grid" id="kpis"></div>
+  <div class="charts">
+   <div class="panel"><h3>Revenue vs Expenses</h3><div class="chart-wrap"><canvas id="revenueChart"></canvas></div></div>
+   <div class="panel"><h3>Revenue by Department / Channel</h3><div class="chart-wrap"><canvas id="mixChart"></canvas></div></div>
+  </div>
+  <div class="two">
+   <div class="panel"><h3>Management alerts</h3><div class="alert-list" id="alerts"></div></div>
+   <div class="panel"><h3>Department performance</h3><div id="departmentSummary"></div></div>
+  </div>
+ </section>
+ <section id="sales" class="tab hidden">
+  <h2 class="section-title">Sales performance</h2><div class="grid" id="salesKpis"></div>
+  <div class="charts"><div class="panel"><h3>Sales trend</h3><div class="chart-wrap"><canvas id="salesChart"></canvas></div></div><div class="panel"><h3>Sales funnel</h3><div class="chart-wrap"><canvas id="funnelChart"></canvas></div></div></div>
+ </section>
+ <section id="marketing" class="tab hidden">
+  <h2 class="section-title">Marketing performance</h2><div class="grid" id="marketingKpis"></div>
+  <div class="two"><div class="panel"><h3>Marketing spend vs attributable revenue</h3><div class="chart-wrap"><canvas id="marketingChart"></canvas></div></div><div class="panel"><h3>Campaign overview</h3><div id="campaignSummary"></div></div></div>
+ </section>
+ <section id="operations" class="tab hidden">
+  <h2 class="section-title">Operations performance</h2><div class="grid" id="operationsKpis"></div>
+  <div class="two"><div class="panel"><h3>Order / project status</h3><div class="chart-wrap"><canvas id="operationsChart"></canvas></div></div><div class="panel"><h3>Operational indicators</h3><div id="opsSummary"></div></div></div>
+ </section>
+ <section id="finance" class="tab hidden">
+  <h2 class="section-title">Finance performance</h2><div class="grid" id="financeKpis"></div>
+  <div class="two"><div class="panel"><h3>Expense breakdown</h3><div class="chart-wrap"><canvas id="expenseChart"></canvas></div></div><div class="panel"><h3>Cash and working capital</h3><div id="financeSummary"></div></div></div>
+ </section>
+ <section id="people" class="tab hidden">
+  <h2 class="section-title">Manpower performance</h2><div class="grid" id="peopleKpis"></div>
+  <div class="panel" style="margin-top:14px"><h3>Department-wise manpower</h3><div class="chart-wrap"><canvas id="peopleChart"></canvas></div></div>
+ </section>
+ <section id="data" class="tab hidden">
+  <h2 class="section-title">Add or update monthly data</h2>
+  <div class="panel">
+   <form class="data-form" id="entryForm">
+    <label>Month<input type="month" id="fMonth" required></label>
+    <label>Revenue (₹)<input type="number" id="fRevenue" min="0" step="any" required></label>
+    <label>Sales target (₹)<input type="number" id="fTarget" min="0" step="any"></label>
+    <label>Other sales / deals count<input type="number" id="fDeals" min="0"></label>
+    <label>Total leads<input type="number" id="fLeads" min="0"></label>
+    <label>Converted leads<input type="number" id="fConverted" min="0"></label>
+    <label>Marketing spend (₹)<input type="number" id="fMarketing" min="0" step="any"></label>
+    <label>Marketing-attributable revenue (₹)<input type="number" id="fAttributed" min="0" step="any"></label>
+    <label>Fixed expenses (₹)<input type="number" id="fFixed" min="0" step="any"></label>
+    <label>Variable expenses (₹)<input type="number" id="fVariable" min="0" step="any"></label>
+    <label>Operational expenses (₹)<input type="number" id="fOpsExpense" min="0" step="any"></label>
+    <label>Other expenses (₹)<input type="number" id="fOther" min="0" step="any"></label>
+    <label>Outstanding receivables (₹)<input type="number" id="fReceivables" min="0" step="any"></label>
+    <label>Outstanding payables (₹)<input type="number" id="fPayables" min="0" step="any"></label>
+    <label>Cash flow (₹)<input type="number" id="fCash" step="any"></label>
+    <label>Employees<input type="number" id="fEmployees" min="0"></label>
+    <label>Attendance (%)<input type="number" id="fAttendance" min="0" max="100" step="any"></label>
+    <label>Productivity (%)<input type="number" id="fProductivity" min="0" max="100" step="any"></label>
+    <label>Completed orders / projects<input type="number" id="fCompleted" min="0"></label>
+    <label>Pending orders / projects<input type="number" id="fPending" min="0"></label>
+    <label>Delayed orders / projects<input type="number" id="fDelayed" min="0"></label>
+    <label>Customer complaints<input type="number" id="fComplaints" min="0"></label>
+    <label>Customer satisfaction (0–100)<input type="number" id="fSatisfaction" min="0" max="100"></label>
+    <label>Department / business unit<input type="text" id="fDepartment" placeholder="e.g. Sales"></label>
+    <div class="form-actions"><button type="submit">Save month</button><button type="button" class="secondary" onclick="clearForm()">Clear form</button><button type="button" class="secondary" onclick="downloadCSV()">Download data</button><button type="button" class="danger" onclick="resetDemo()">Reset demo data</button></div>
+   </form>
+   <p class="note">Saving the same month updates that month's record. Data is stored only in this browser on this device. Export CSV regularly as a backup. For shared access across a team, connect this dashboard to a secure shared database.</p>
+  </div>
+  <h3 class="section-title">Saved monthly records</h3><div class="panel" style="overflow:auto"><table><thead><tr><th>Month</th><th>Revenue</th><th>Expenses</th><th>Profit</th><th>Leads</th><th>Employees</th><th>Actions</th></tr></thead><tbody id="recordsTable"></tbody></table></div>
+ </section>
+</main>
+<footer>Business Performance Dashboard · Demo figures are illustrative. Replace them with your actual business data.</footer>
+<script>
+const fields=['revenue','target','deals','leads','converted','marketing','attributed','fixed','variable','opsExpense','other','receivables','payables','cash','employees','attendance','productivity','completed','pending','delayed','complaints','satisfaction','department'];
+const demo=[
+{month:'2026-07',revenue:6200000,target:7000000,deals:42,leads:180,converted:38,marketing:320000,attributed:1450000,fixed:900000,variable:1700000,opsExpense:650000,other:180000,receivables:2100000,payables:1250000,cash:650000,employees:43,attendance:94,productivity:82,completed:38,pending:9,delayed:3,complaints:5,satisfaction:88,department:'Sales'},
+{month:'2026-08',revenue:6800000,target:7200000,deals:47,leads:195,converted:42,marketing:350000,attributed:1580000,fixed:920000,variable:1850000,opsExpense:680000,other:190000,receivables:2250000,payables:1320000,cash:720000,employees:44,attendance:95,productivity:84,completed:42,pending:8,delayed:2,complaints:4,satisfaction:90,department:'Sales'},
+{month:'2026-09',revenue:7100000,target:7500000,deals:49,leads:210,converted:45,marketing:375000,attributed:1690000,fixed:940000,variable:1900000,opsExpense:710000,other:195000,receivables:2300000,payables:1400000,cash:780000,employees:45,attendance:93,productivity:85,completed:45,pending:10,delayed:4,complaints:6,satisfaction:87,department:'Sales'},
+{month:'2026-10',revenue:7600000,target:7800000,deals:53,leads:225,converted:49,marketing:390000,attributed:1820000,fixed:960000,variable:2050000,opsExpense:730000,other:205000,receivables:2450000,payables:1450000,cash:820000,employees:46,attendance:96,productivity:88,completed:48,pending:8,delayed:2,complaints:4,satisfaction:91,department:'Sales'},
+{month:'2026-11',revenue:8100000,target:8500000,deals:56,leads:240,converted:52,marketing:410000,attributed:1950000,fixed:980000,variable:2150000,opsExpense:760000,other:220000,receivables:2600000,payables:1500000,cash:900000,employees:47,attendance:95,productivity:89,completed:51,pending:7,delayed:2,complaints:3,satisfaction:92,department:'Sales'},
+{month:'2026-12',revenue:8550000,target:9000000,deals:59,leads:255,converted:55,marketing:420000,attributed:2100000,fixed:1000000,variable:2250000,opsExpense:790000,other:230000,receivables:2750000,payables:1580000,cash:980000,employees:48,attendance:96,productivity:91,completed:54,pending:8,delayed:2,complaints:4,satisfaction:93,department:'Sales'}
+];
+let data=JSON.parse(localStorage.getItem('bizDashboardData')||'null')||demo;
+let charts={};
+const money=n=>Number(n||0).toLocaleString('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0});
+const num=n=>Number(n||0).toLocaleString('en-IN');
+const pct=(a,b)=>b?((a/b)*100):null;
+const sum=(arr,k)=>arr.reduce((s,x)=>s+Number(x[k]||0),0);
+const totalExpenses=x=>Number(x.fixed||0)+Number(x.variable||0)+Number(x.opsExpense||0)+Number(x.other||0);
+const profit=x=>Number(x.revenue||0)-totalExpenses(x);
+const val=(n,format='money')=>n===null||!Number.isFinite(n)?'N/A':format==='money'?money(n):format==='pct'?n.toFixed(1)+'%':num(n);
+function save(){localStorage.setItem('bizDashboardData',JSON.stringify(data));document.getElementById('updated').textContent='Saved locally · '+new Date().toLocaleString();}
+function filtered(){let m=document.getElementById('monthFilter').value,y=document.getElementById('yearFilter').value;return data.filter(x=>(m==='All'||x.month===m)&&(y==='All'||(y==='2026-27'?x.month>='2026-04'&&x.month<='2027-03':x.month>='2025-04'&&x.month<='2026-03'))).sort((a,b)=>a.month.localeCompare(b.month))}
+function aggregate(a){let revenue=sum(a,'revenue'),expenses=a.reduce((s,x)=>s+totalExpenses(x),0),leads=sum(a,'leads'),converted=sum(a,'converted'),marketing=sum(a,'marketing'),attributed=sum(a,'attributed'),target=sum(a,'target'),employees=a.length?a[a.length-1].employees:0;return {revenue,expenses,profit:revenue-expenses,target,leads,converted,marketing,attributed,employees,employeesAvg:a.length?sum(a,'employees')/a.length:0,completed:sum(a,'completed'),pending:sum(a,'pending'),delayed:sum(a,'delayed'),receivables:sum(a,'receivables'),payables:sum(a,'payables'),cash:sum(a,'cash'),fixed:sum(a,'fixed'),variable:sum(a,'variable'),opsExpense:sum(a,'opsExpense'),other:sum(a,'other'),attendance:a.length?a.reduce((s,x)=>s+Number(x.attendance||0),0)/a.length:0,productivity:a.length?a.reduce((s,x)=>s+Number(x.productivity||0),0)/a.length:0,complaints:sum(a,'complaints'),satisfaction:a.length?a.reduce((s,x)=>s+Number(x.satisfaction||0),0)/a.length:0,deals:sum(a,'deals')}}
+function card(label,value,sub=''){return `<div class="kpi"><div class="label">${label}</div><div class="value">${value}</div><div class="sub">${sub}</div></div>`}
+function cards(id,items){document.getElementById(id).innerHTML=items.map(x=>card(...x)).join('')}
+function draw(id,type,labels,datasets,opts={}){let el=document.getElementById(id);if(!el)return;if(charts[id])charts[id].destroy();charts[id]=new Chart(el,{type,data:{labels,datasets},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:11}}}},scales:type==='doughnut'?{}:{y:{beginAtZero:true,ticks:{callback:v=>v>=1000000?'₹'+(v/1000000).toFixed(1)+'M':v>=1000?'₹'+(v/1000).toFixed(0)+'K':v}}},...opts}})}
+function render(){let a=filtered(),t=aggregate(a),months=a.map(x=>x.month),fmt=m=>new Date(m+'-01T00:00:00').toLocaleDateString('en-IN',{month:'short',year:'2-digit'});
+cards('kpis', [['Total Revenue',val(t.revenue),'For selected period'],['Total Sales',num(t.deals),'Deals / orders'],['Sales Target',val(pct(t.revenue,t.target),'pct'),'Actual revenue ÷ target'],['Total Expenses',val(t.expenses),'All recorded expense categories'],['Net Profit',val(t.profit),'Revenue less expenses'],['Profit Margin',val(pct(t.profit,t.revenue),'pct'),'Net profit ÷ revenue'],['Marketing Spend',val(t.marketing),'Recorded campaign spend'],['Marketing ROI',val(pct(t.attributed-t.marketing,t.marketing),'pct'),'Attributable revenue less spend'],['Employees',num(t.employees),'Latest month in selection'],['Productivity',val(t.productivity,'pct'),'Average reported productivity']]);
+draw('revenueChart','line',months.map(fmt),[{label:'Revenue',data:a.map(x=>x.revenue),borderColor:'#315b9a',backgroundColor:'#315b9a22',fill:true,tension:.3},{label:'Expenses',data:a.map(totalExpenses),borderColor:'#d97757',tension:.3}]);
+draw('mixChart','doughnut',['Fixed','Variable','Operations','Other'],[{data:[t.fixed,t.variable,t.opsExpense,t.other],backgroundColor:['#315b9a','#5b8def','#e0a458','#63a58a']}]);
+let alerts=[];if(t.target&&t.revenue<t.target)alerts.push(['warn','Sales revenue is below the selected-period target.']);if(t.expenses>t.revenue)alerts.push(['bad','Expenses exceed revenue; review profitability.']);if(t.delayed>0)alerts.push(['warn',`${num(t.delayed)} delayed projects / orders recorded.`]);if(t.receivables>0)alerts.push(['warn',`Outstanding receivables: ${money(t.receivables)}.`]);if(t.productivity&&t.productivity<75)alerts.push(['bad','Reported productivity is below 75%.']);if(!alerts.length)alerts.push(['good','No threshold-based alerts from the entered data.']);document.getElementById('alerts').innerHTML=alerts.map(x=>`<div class="alert"><span class="status ${x[0]}">${x[0]==='good'?'GOOD':x[0]==='warn'?'REVIEW':'CRITICAL'}</span>${x[1]}</div>`).join('');
+document.getElementById('departmentSummary').innerHTML=`<table><tr><td>Attendance</td><td>${val(t.attendance,'pct')}</td></tr><tr><td>Productivity</td><td>${val(t.productivity,'pct')}</td></tr><tr><td>Customer satisfaction</td><td>${val(t.satisfaction,'pct')}</td></tr><tr><td>Complaints</td><td>${num(t.complaints)}</td></tr></table>`;
+cards('salesKpis',[['Revenue',val(t.revenue),'Selected period'],['Target achievement',val(pct(t.revenue,t.target),'pct'),'Actual ÷ target'],['Leads generated',num(t.leads),'Total leads'],['Converted leads',num(t.converted),'Total conversions'],['Lead conversion',val(pct(t.converted,t.leads),'pct'),'Converted ÷ leads'],['Average deal value',val(t.deals?t.revenue/t.deals:null),'Revenue ÷ deal count']]);
+draw('salesChart','bar',months.map(fmt),[{label:'Revenue',data:a.map(x=>x.revenue),backgroundColor:'#315b9a'},{label:'Target',data:a.map(x=>x.target),backgroundColor:'#a9b9d2'}]);
+draw('funnelChart','bar',['Leads','Converted','Remaining'],[{label:'Count',data:[t.leads,t.converted,Math.max(0,t.leads-t.converted)],backgroundColor:['#7894bd','#39956e','#d9e0eb']}],{indexAxis:'y'});
+cards('marketingKpis',[['Marketing spend',val(t.marketing),'Selected period'],['Attributable revenue',val(t.attributed),'Marketing-sourced revenue'],['Cost per lead',val(t.leads?t.marketing/t.leads:null),'Spend ÷ leads'],['Marketing ROI',val(pct(t.attributed-t.marketing,t.marketing),'pct'),'Net attributable return ÷ spend']]);
+draw('marketingChart','bar',months.map(fmt),[{label:'Marketing spend',data:a.map(x=>x.marketing),backgroundColor:'#e0a458'},{label:'Attributable revenue',data:a.map(x=>x.attributed),backgroundColor:'#39956e'}]);
+document.getElementById('campaignSummary').innerHTML=`<table><tr><td>Leads generated</td><td>${num(t.leads)}</td></tr><tr><td>Conversion rate</td><td>${val(pct(t.converted,t.leads),'pct')}</td></tr><tr><td>Cost per lead</td><td>${val(t.leads?t.marketing/t.leads:null)}</td></tr><tr><td>Revenue / marketing spend</td><td>${t.marketing?(t.attributed/t.marketing).toFixed(2)+'x':'N/A'}</td></tr></table>`;
+cards('operationsKpis',[['Completed',num(t.completed),'Projects / orders'],['Pending',num(t.pending),'Projects / orders'],['Delayed',num(t.delayed),'Projects / orders'],['Complaints',num(t.complaints),'Customer complaints'],['Customer satisfaction',val(t.satisfaction,'pct'),'Average reported score']]);
+draw('operationsChart','doughnut',['Completed','Pending','Delayed'],[{data:[t.completed,t.pending,t.delayed],backgroundColor:['#39956e','#e0a458','#c65d54']}]);
+document.getElementById('opsSummary').innerHTML=`<table><tr><td>Operational expenses</td><td>${money(t.opsExpense)}</td></tr><tr><td>Productivity</td><td>${val(t.productivity,'pct')}</td></tr><tr><td>Attendance</td><td>${val(t.attendance,'pct')}</td></tr><tr><td>Total tracked workload</td><td>${num(t.completed+t.pending+t.delayed)}</td></tr></table>`;
+cards('financeKpis',[['Revenue',val(t.revenue),'Selected period'],['Gross / net proxy profit',val(t.profit),'Revenue less all entered expenses'],['Net margin',val(pct(t.profit,t.revenue),'pct'),'Net profit ÷ revenue'],['Receivables',val(t.receivables),'Outstanding amount'],['Payables',val(t.payables),'Outstanding amount'],['Cash flow',val(t.cash),'Entered cash flow total']]);
+draw('expenseChart','doughnut',['Fixed','Variable','Operations','Other'],[{data:[t.fixed,t.variable,t.opsExpense,t.other],backgroundColor:['#315b9a','#5b8def','#e0a458','#63a58a']}]);
+document.getElementById('financeSummary').innerHTML=`<table><tr><td>Fixed expenses</td><td>${money(t.fixed)}</td></tr><tr><td>Variable expenses</td><td>${money(t.variable)}</td></tr><tr><td>Operational expenses</td><td>${money(t.opsExpense)}</td></tr><tr><td>Other expenses</td><td>${money(t.other)}</td></tr><tr><td>Receivables less payables</td><td>${money(t.receivables-t.payables)}</td></tr></table>`;
+cards('peopleKpis',[['Employees',num(t.employees),'Latest month'],['Attendance',val(t.attendance,'pct'),'Average reported'],['Productivity',val(t.productivity,'pct'),'Average reported'],['Revenue per employee',val(t.employees?t.revenue/t.employees:null),'Revenue ÷ latest headcount'],['Profit per employee',val(t.employees?t.profit/t.employees:null),'Profit ÷ latest headcount']]);
+draw('peopleChart','bar',months.map(fmt),[{label:'Employees',data:a.map(x=>x.employees),backgroundColor:'#315b9a'},{label:'Productivity %',data:a.map(x=>x.productivity),backgroundColor:'#63a58a'}],{scales:{y:{beginAtZero:true}}});
+renderTable(a);save();}
+function renderTable(a){document.getElementById('recordsTable').innerHTML=[...a].reverse().map(x=>`<tr><td>${x.month}</td><td>${money(x.revenue)}</td><td>${money(totalExpenses(x))}</td><td>${money(profit(x))}</td><td>${num(x.leads)}</td><td>${num(x.employees)}</td><td><button class="secondary" onclick="editRecord('${x.month}')">Edit</button> <button class="danger" onclick="deleteRecord('${x.month}')">Delete</button></td></tr>`).join('')||'<tr><td colspan="7">No records for this filter.</td></tr>'}
+function populateMonths(){let s=document.getElementById('monthFilter');let current=s.value||'All';let opts=['All',...data.map(x=>x.month).sort()];s.innerHTML=opts.map(x=>`<option value="${x}">${x==='All'?'All months':x}</option>`).join('');s.value=opts.includes(current)?current:'All'}
+function clearForm(){document.getElementById('entryForm').reset()}
+document.getElementById('entryForm').addEventListener('submit',e=>{e.preventDefault();let m=document.getElementById('fMonth').value;if(!m)return;let obj={month:m};fields.forEach(k=>{let el=document.getElementById('f'+k[0].toUpperCase()+k.slice(1));obj[k]=k==='department'?(el.value||'General'):Number(el.value||0)});let i=data.findIndex(x=>x.month===m);if(i>=0)data[i]=obj;else data.push(obj);save();populateMonths();document.getElementById('monthFilter').value=m;render();clearForm();alert('Monthly data saved.');});
+function editRecord(m){let x=data.find(r=>r.month===m);if(!x)return;document.getElementById('fMonth').value=x.month;fields.forEach(k=>{let el=document.getElementById('f'+k[0].toUpperCase()+k.slice(1));if(el)el.value=x[k]??''});document.querySelector('[data-tab="data"]').click();window.scrollTo({top:0,behavior:'smooth'})}
+function deleteRecord(m){if(confirm('Delete the record for '+m+'?')){data=data.filter(x=>x.month!==m);save();populateMonths();render()}}
+function resetDemo(){if(confirm('Replace all saved data with illustrative demo data? Export your data first if needed.')){data=JSON.parse(JSON.stringify(demo));save();populateMonths();render();clearForm()}}
+function downloadCSV(){let header=['month',...fields];let rows=data.map(x=>header.map(k=>String(x[k]??'').replaceAll('"','""')));let csv=[header.join(','),...rows.map(r=>r.map(v=>'"'+v+'"').join(','))].join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download='business-dashboard-data.csv';a.click();URL.revokeObjectURL(a.href)}
+function importCSV(e){let file=e.target.files[0];if(!file)return;let reader=new FileReader();reader.onload=()=>{try{let lines=reader.result.trim().split(/\r?\n/),heads=lines.shift().split(',').map(s=>s.replaceAll('"',''));let imported=lines.map(line=>{let vals=line.match(/("([^"]|"")*"|[^,]*)(,|$)/g)||[];vals=vals.map(v=>v.replace(/,$/,'').replace(/^"|"$/g,'').replaceAll('""','"'));let o={};heads.forEach((h,i)=>o[h]=fields.includes(h)?(h==='department'?vals[i]:Number(vals[i]||0)):vals[i]);return o}).filter(x=>x.month);if(!imported.length)throw Error('No valid rows found');if(confirm('Import '+imported.length+' rows? Matching months will be replaced.')){imported.forEach(x=>{let i=data.findIndex(d=>d.month===x.month);if(i>=0)data[i]=x;else data.push(x)});save();populateMonths();render();alert('CSV imported.')}}catch(err){alert('Could not import this CSV. Please use a CSV exported by this dashboard.')}};reader.readAsText(file);e.target.value=''}
+document.querySelectorAll('#tabs button').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('hidden',x.id!==b.dataset.tab));}));
+populateMonths();document.getElementById('fMonth').value=new Date().toISOString().slice(0,7);render();
+</script>
+</body>
+</html>
